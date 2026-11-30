@@ -38,6 +38,32 @@ No dependencies. No install. One file.
 
 ---
 
+## What it costs (measured, not claimed)
+
+`python3 bench/compare.py --scale 25` builds a 161-file, 15.7 MB engineering folder and
+measures the output an agent would have to put into its context:
+
+| approach | chars | ~tokens | can it tell which PDF is a scan? |
+|---|---:|---:|---|
+| `find . -type f` | 2,994 | 748 | no |
+| `ls -lhR` | 7,226 | 1,806 | no |
+| `probe.py .` | **10,499** | **2,624** | **yes** |
+
+**The map is not free** — it costs about 1,900 tokens more than `find`. What those tokens buy:
+
+```
+whole folder into context : 15,762 KiB ~ 4,035,131 tokens   (does not fit in any window)
+largest single file       :  1,800 KiB ~   460,865 tokens   (a scanned drawing)
+the probe map             :     10.3 KiB ~     2,624 tokens
+```
+
+**2,624 tokens to avoid reading 460,865 tokens of the wrong file.**
+
+The other four questions in that table — sheet names, IFC entity counts, DXF layers, which
+parser to reach for — `find` and `ls` cannot answer at any size.
+
+---
+
 ## The four things it tells you that `ls` cannot
 
 **1. Whether a PDF has a text layer at all**
