@@ -1,7 +1,7 @@
 """Tests for probe.py. Standard library only, no downloads, no network.
 
-The fixtures are built by running ``tests/make_fixtures.py``, which is also
-standard-library-only, so this suite runs anywhere Python does.
+The fixtures come from ``fixtures.py``, which is also standard-library-only, so
+this suite runs anywhere Python does.
 """
 
 import os
@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-import probe  # noqa: E402  (path set up above)
+import fixtures  # noqa: E402  (path set up above)
+import probe  # noqa: E402
 
 
 class ProbeTest(unittest.TestCase):
@@ -24,11 +25,7 @@ class ProbeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="probe-tests-")
-        subprocess.run(
-            [sys.executable, os.path.join(HERE, "make_fixtures.py"), cls.tmp],
-            check=True,
-            capture_output=True,
-        )
+        fixtures.build(cls.tmp)
         cls.map_text = probe.survey(cls.tmp, max_files=400, chars=20000)
 
     @classmethod
