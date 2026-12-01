@@ -1,4 +1,4 @@
-﻿"""Synthetic engineering files, built with the standard library only.
+"""Synthetic engineering files, built with the standard library only.
 
 Used by ``tests/test_probe.py`` and ``bench/compare.py``. Nothing here downloads
 or imports anything outside the standard library, so the fixtures can be
@@ -107,6 +107,45 @@ def mk_pdf(path, pages, text=True, padding_kb=0):
         "2 0 obj << /Type /Pages /Count %d >> endobj\n" % pages
         + "\n".join(objs) + "\n" + font + "\ntrailer << >>\n%%EOF\n"
     )
+    with open(path, "w", encoding="latin-1") as fh:
+        fh.write(body)
+
+
+def mk_scan_pdf(path, dpi=200, pages=1, jpeg=True, size_pt=(595, 842)):
+    """Writes a PDF whose pages are full-page images -- the shape a scanner makes.
+
+    ``dpi`` is honoured exactly: the embedded image is sized so that the page box
+    (in points) and the pixel dimensions agree on that resolution, which is what
+    ``probe.scan_hint`` reconstructs back out of the bytes.
+
+    Deliberately kept out of :func:`build`: the benchmark table in the README is
+    measured against that folder, so adding files there would invalidate it.
+    """
+    w_pt, h_pt = size_pt
+    w_px = int(round(w_pt / 72.0 * dpi))
+    h_px = int(round(h_pt / 72.0 * dpi))
+    filt = "/DCTDecode" if jpeg else "/FlateDecode"
+    first_img = 4 + pages
+    objs = [
+        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+        "2 0 obj << /Type /Pages /Count %d /Kids [%s] >> endobj"
+        % (pages, " ".join("%d 0 R" % (i + 4) for i in range(pages))),
+    ]
+    for i in range(pages):
+        objs.append(
+            "%d 0 obj << /Type /Page /Parent 2 0 R "
+            "/MediaBox [0 0 %s %s] "
+            "/Resources << /XObject << /Im0 %d 0 R >> >> >> endobj"
+            % (i + 4, w_pt, h_pt, first_img + i)
+        )
+    for i in range(pages):
+        objs.append(
+            "%d 0 obj << /Type /XObject /Subtype /Image "
+            "/Width %d /Height %d /ColorSpace /DeviceGray "
+            "/BitsPerComponent 8 /Filter %s /Length 0 >>\nstream\n\nendstream endobj"
+            % (first_img + i, w_px, h_px, filt)
+        )
+    body = "%PDF-1.4\n" + "\n".join(objs) + "\ntrailer << >>\n%%EOF\n"
     with open(path, "w", encoding="latin-1") as fh:
         fh.write(body)
 
