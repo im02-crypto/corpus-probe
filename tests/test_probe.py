@@ -132,5 +132,62 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("python", proc.stdout)
 
 
+class ScanHintTest(unittest.TestCase):
+    """The effective-DPI estimate, which is what decides if a scan is worth OCR.
+
+    Built from the page box in points and the image in pixels, so it needs no
+    imaging library and no OCR engine -- and unlike an engine's own confidence,
+    it actually tracks whether the page carries enough resolution to read.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="probe-scan-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def _make(self, name, **kw):
+        path = os.path.join(self.tmp, name)
+        fixtures.mk_scan_pdf(path, **kw)
+        return path
+
+    def test_reports_the_dpi_it_was_built_at(self):
+        for dpi in (120, 150, 200, 300, 600):
+            with self.subTest(dpi=dpi):
+                info = probe.pdf_info(self._make("s%d.pdf" % dpi, dpi=dpi))
+                self.assertIn("scan~%ddpi" % dpi, info)
+
+    def test_low_resolution_is_flagged(self):
+        self.assertIn("LOW-RES", probe.pdf_info(self._make("lo.pdf", dpi=120)))
+        self.assertNotIn("LOW-RES", probe.pdf_info(self._make("hi.pdf", dpi=200)))
+
+    def test_lossy_encoding_is_named(self):
+        self.assertIn("jpeg", probe.pdf_info(self._make("j.pdf", dpi=200, jpeg=True)))
+        self.assertNotIn("jpeg", probe.pdf_info(self._make("f.pdf", dpi=200, jpeg=False)))
+
+    def test_scan_still_reports_pages_and_no_font(self):
+        info = probe.pdf_info(self._make("s.pdf", dpi=200, pages=3))
+        self.assertIn("3pp no-font", info)
+        self.assertIn("3img", info)
+
+    def test_no_dpi_without_images(self):
+        path = os.path.join(self.tmp, "plain.pdf")
+        fixtures.mk_pdf(path, pages=2)
+        info = probe.pdf_info(path)
+        self.assertIn("2pp text", info)
+        self.assertNotIn("dpi", info)
+
+    def test_missing_page_box_leaves_dpi_unknown(self):
+        path = os.path.join(self.tmp, "nobox.pdf")
+        with open(path, "wb") as fh:
+            fh.write(b"%PDF-1.4\n")
+            fh.write(b"1 0 obj << /Type /XObject /Subtype /Image /Width 100 /Height 100 >> endobj\n")
+            fh.write(b"2 0 obj << /Type /Page /Parent 3 0 R >> endobj\n%%EOF\n")
+        info = probe.pdf_info(path)
+        self.assertIn("1img", info)
+        self.assertNotIn("scan~", info)
+
+    def test_scan_hint_on_garbage_returns_none(self):
+        self.assertIsNone(probe.scan_hint(b"%PDF-1.4\nnothing here\n"))
+
+
 if __name__ == "__main__":
     unittest.main()
