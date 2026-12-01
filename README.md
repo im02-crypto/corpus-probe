@@ -146,7 +146,7 @@ compressed binary, or writing throwaway XML parsing code on every task.
 
 | Format | What is reported |
 |---|---|
-| `.pdf` | page count, whether a text layer exists, image count, encryption |
+| `.pdf` | page count, text layer, image count, **effective scan DPI**, lossy/lossless, encryption |
 | `.xlsx` / `.xlsm` | sheet names with used ranges; `sheet` prints cell values |
 | `.docx` | paragraph count, table count, first text |
 | `.pptx` | slide count |
@@ -182,7 +182,11 @@ marker rather than silently truncated.
   `pdftotext` is around for that.
 - **DXF is parsed as text.** Binary DXF is reported as `not-dxf`.
 - **`.xls` (old binary) is not read**, only `.xlsx`/`.xlsm`.
-- **No OCR.** `no-font` PDFs are flagged, not solved.
+- **No OCR.** `no-font` PDFs are flagged, not solved — but a scan now also reports its
+  effective DPI and whether its images are lossy. That is the number worth reading: measured
+  on a real engine, OCR confidence does **not** separate 68%-accurate output from
+  97%-accurate output (0.976 vs 0.978), while capture resolution and compression quality do.
+  A lossy scan below 150 dpi is flagged `LOW-RES`, where engines start dropping whole words.
 - **Encrypted PDFs** are flagged `ENCRYPTED` and their page count may be wrong.
 
 ---
@@ -190,7 +194,7 @@ marker rather than silently truncated.
 ## Tests
 
 ```bash
-python3 tests/make_fixtures.py /tmp/fixtures    # builds 8 synthetic files
+python3 fixtures.py /tmp/fixtures      # builds the synthetic files
 python3 probe.py /tmp/fixtures
 ```
 
