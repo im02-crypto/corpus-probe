@@ -47,6 +47,63 @@ def human(n):
     return f"{n:.0f}T"
 
 
+def _page_box(blob):
+    """Returns the first MediaBox as (width_pt, height_pt), or None."""
+    m = re.search(
+        rb"/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]",
+        blob,
+    )
+    if not m:
+        return None
+    try:
+        x0, y0, x1, y1 = (abs(float(g)) for g in m.groups())
+    except ValueError:
+        return None
+    w, h = abs(x1 - x0), abs(y1 - y0)
+    if w < 1.0 or h < 1.0:
+        return None
+    return w, h
+
+
+def _image_size(blob):
+    """Returns the first image object's (width_px, height_px), or None."""
+    for pat in (
+        rb"/Subtype\s*/Image[^>]*?/Width\s+(\d+)[^>]*?/Height\s+(\d+)",
+        rb"/Width\s+(\d+)[^>]*?/Height\s+(\d+)[^>]*?/Subtype\s*/Image",
+    ):
+        m = re.search(pat, blob)
+        if m:
+            try:
+                return int(m.group(1)), int(m.group(2))
+            except ValueError:
+                return None
+    return None
+
+
+def scan_hint(blob):
+    """Estimates a scanned page's effective resolution from the bytes alone.
+
+    A page box is in points (1/72 inch) and an embedded image is in pixels, so
+    their ratio gives the DPI the page was captured at. This is the number that
+    predicts whether OCR can read the file, which is why it is reported instead
+    of a model score: measured on real engines, the confidence they return does
+    not separate 68%-accurate output from 97%-accurate output, but this ratio
+    does separate a 150 dpi capture from a 300 dpi one.
+    """
+    box = _page_box(blob)
+    img = _image_size(blob)
+    if not box or not img:
+        return None
+    (w_pt, h_pt), (w_px, h_px) = box, img
+    dpi = (w_px * 72.0 / w_pt + h_px * 72.0 / h_pt) / 2.0
+    return int(round(dpi))
+
+
+def _lossy(blob):
+    """True when the pages carry JPEG-encoded images rather than lossless ones."""
+    return b"/DCTDecode" in blob
+
+
 def pdf_info(path):
     """Returns page count and whether the PDF carries extractable text."""
     try:
@@ -62,6 +119,15 @@ def pdf_info(path):
     bits.append("text" if has_font else "no-font")
     if images:
         bits.append(f"{images}img")
+        dpi = scan_hint(blob)
+        if dpi:
+            bits.append(f"scan~{dpi}dpi")
+            # Below ~150 dpi a lossy capture is where OCR starts losing whole
+            # words; above it, compression quality matters more than resolution.
+            if dpi < 150:
+                bits.append("LOW-RES")
+        if _lossy(blob):
+            bits.append("jpeg")
     if encrypted:
         bits.append("ENCRYPTED")
     return " ".join(bits)
